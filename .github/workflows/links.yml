@@ -52,6 +52,7 @@ jobs:
             https://vlukyanets.vercel.app/api/mood
             https://vlukyanets.vercel.app/api/language
             https://vlukyanets.vercel.app/api/coffee
+            https://vlukyanets.vercel.app/api/terminal
           fail: false
       # lychee only sees the status code, and a badge whose data source broke still answers 200
       - id: badges

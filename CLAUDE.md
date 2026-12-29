@@ -1,8 +1,21 @@
 ## Project
-GitHub profile README (`README.md`) plus a tiny Vercel backend for its badges,
+GitHub profile README (`README.md`) plus a tiny Vercel backend for its terminal image,
 deployed at https://vlukyanets.vercel.app.
-- `api/*.js` are Vercel functions returning shields.io endpoint JSON; the README
-  embeds them as `https://img.shields.io/endpoint?url=https://vlukyanets.vercel.app/api/<name>`.
+- `api/terminal.js` draws the README terminal as SVG, reading the badge endpoints for
+  live values. Links don't work inside an image, so it is cut into parts (`?part=`):
+  README stacks them with no whitespace between tags, `align="top"` and `width="100%"`,
+  each project slot in its own link. `&narrow` is the phone layout, picked by a
+  `<source media="(max-width: 767px)">`. It is dark in both GitHub themes.
+  Technologies are in `STACK`, the rotating `fortune` lines in `PHRASES`; a new badge
+  color needs a readable shade in `BADGE_COLORS`. Repeat stack changes in the README `alt`.
+  Profile links are tiles from `LINKS`, side by side at `width="14.285%"` (100% / 7), with
+  icons embedded from `assets/`; the link itself is in README.
+  `api/_euler.js` fetches the Project Euler banner, cached for an hour.
+  Projects are live: `api/_projects.js` takes own public repositories with a description,
+  latest push first, for the five slots `project1` to `project5`; README links a slot
+  to `?go=project1` etc., which redirects to the repository.
+- The other `api/*.js` are Vercel functions returning shields.io endpoint JSON, usable as
+  `https://img.shields.io/endpoint?url=https://vlukyanets.vercel.app/api/<name>`.
 - `api/_badge.js` holds the shared response; its `cacheSeconds` goes both into the
   Vercel cache header and the JSON, which shields.io uses for the badge cache
   (never under 300 s). Badge URLs in README carry no `cacheSeconds`: shields.io
@@ -25,8 +38,8 @@ deployed at https://vlukyanets.vercel.app.
 - CI pins the Node.js major in `test.yml`; keep it equal to the Vercel project setting.
   Workflows run on a pinned runner image (`ubuntu-24.04`); Dependabot does not bump it.
 - `vercel.json`: root redirects to the GitHub profile; builds are skipped
-  unless `api/` or `vercel.json` changed.
-- Logos that third-party sites may move live in `assets/`.
+  unless `api/`, `assets/` or `vercel.json` changed; `assets/` ships with `api/terminal.js`.
+- Logos shown in the terminal live in `assets/`.
 
 ## README layout
 - Icons sit in `<p align="center">` rows, not tables: tables shrink icons to

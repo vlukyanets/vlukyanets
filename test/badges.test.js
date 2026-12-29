@@ -9,6 +9,7 @@ const call = async (name, req = {}) => {
   res.setHeader = (key, value) => { res.headers[key] = value; };
   res.status = (code) => { res.statusCode = code; return res; };
   res.json = (body) => { res.body = body; };
+  res.send = (body) => { res.body = body; };
   res.redirect = (code, url) => { res.statusCode = code; res.location = url; };
   await require(`../api/${name}`)(req, res);
   return res;
@@ -223,6 +224,167 @@ test('language link is cached until the hour ends', async (t) => {
   t.mock.method(Date, 'now', () => Date.UTC(2026, 0, 1, 12, 59, 30));
   const res = await call('language', { query: { go: '' } });
   assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=30');
+});
+
+// every image the terminal is cut into, in both widths
+const terminalImages = () => {
+  const { PARTS, LINKS } = require('../api/terminal');
+  return Object.keys(PARTS).filter((part) => !(part in LINKS)).flatMap((part) => [{ part }, { part, narrow: '' }]);
+};
+const repo = (name, description, extra) => ({ name, description, fork: false, archived: false, ...extra });
+const REPOS = [
+  repo('sppy', 'Synchronized video watching: a Syncplay alternative'),
+  repo('vlukyanets', 'This README'),
+  repo('undescribed', null),
+  repo('forked', 'A fork', { fork: true }),
+  repo('old', 'Archived', { archived: true }),
+  repo('a-repository-with-a-very-long-name', 'C++ & <templates> in a description far too long to fit into one line of the terminal'),
+];
+const PNG = Buffer.from('89504e470d0a1a0a00', 'hex');
+const apisUp = async (url) => ({ ok: true, arrayBuffer: async () => PNG, json: async () => (String(url).includes('api.github.com') ? REPOS : {
+  codeChallenges: { totalCompleted: 42 },
+  ranks: { overall: { name: '1 kyu', color: 'purple' } },
+}) });
+
+test('terminal parts are SVG images with one width per layout', () => withFetch(apisUp, async () => {
+  for (const query of terminalImages()) {
+    const res = await call('terminal', { query });
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.headers['Content-Type'], 'image/svg+xml; charset=utf-8');
+    assert.match(res.headers['Cache-Control'], /^public, max-age=0, s-maxage=\d+$/);
+    const width = query.narrow === undefined ? 760 : 360;
+    assert.match(res.body, new RegExp(`^<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="\\d+"`));
+    assert.doesNotMatch(res.body, /undefined|NaN/);
+  }
+}));
+
+test('terminal shows what the badges say', (t) => withFetch(apisUp, async () => {
+  t.mock.method(Date, 'now', () => kyivWinter(6, 23, 59));
+  t.mock.method(Math, 'random', () => 0);
+  const svg = (await call('terminal', { query: { part: 'intro' } })).body;
+  for (const name of ['uptime', 'mood', 'coffee', 'codewars']) {
+    const { message } = (await call(name)).body;
+    assert.ok(svg.includes(`>${message}<`), `${name}: ${message}`);
+  }
+  const bar = (await call('terminal', { query: { part: 'bar' } })).body;
+  assert.ok(bar.includes((await call('language')).body.message));
+}));
+
+test('terminal escapes text and shortens what does not fit a phone', (t) => withFetch(apisUp, async () => {
+  // Monday noon, the second Monday mood: the longest one, with an apostrophe
+  t.mock.method(Date, 'now', () => kyivWinter(5, 12));
+  mockRandom(t, 0, 0.99, 0, 0.99);
+  assert.ok((await call('terminal', { query: {} })).body.includes('>catching up on the weekend&#39;s CI failures<'));
+  assert.ok((await call('terminal', { query: { narrow: '' } })).body.includes('>catching up on the weekend&#39;s…<'));
+}));
+
+test('terminal bar is cached no longer than the language of the hour', async (t) => {
+  t.mock.method(Date, 'now', () => Date.UTC(2026, 0, 1, 12, 59, 30));
+  assert.strictEqual((await call('terminal', { query: { part: 'bar' } })).headers['Cache-Control'], 'public, max-age=0, s-maxage=30');
+});
+
+test('terminal shows the whole stack and every phrase in both layouts', async () => {
+  const { STACK, PHRASES } = require('../api/terminal');
+  for (const query of [{ part: 'stack' }, { part: 'stack', narrow: '' }]) {
+    const { body } = await call('terminal', { query });
+    for (const item of Object.values(STACK).flat()) assert.ok(body.includes(item), item);
+    for (const phrase of PHRASES) assert.ok(body.includes(`>${phrase}<`), phrase);
+  }
+});
+
+test('terminal link tiles embed their icons', async () => {
+  const { LINKS } = require('../api/terminal');
+  for (const [part, { label }] of Object.entries(LINKS)) {
+    for (const query of [{ part }, { part, narrow: '' }]) {
+      const res = await call('terminal', { query });
+      assert.strictEqual(res.statusCode, 200);
+      assert.match(res.body, /href="data:image\/(png|svg\+xml);base64,[\w+/=]{100,}"/, part);
+      assert.ok(res.body.includes(`<title>${label}</title>`), part);
+    }
+  }
+});
+
+test('terminal has a readable color for every badge color', (t) => withFetch(apisUp, async () => {
+  const { BADGE_COLORS } = require('../api/terminal');
+  const { MOODS, DAY_MOODS, EVENING_MOODS } = require('../api/mood');
+  const { RANK_COLORS } = require('../api/codewars');
+  const colors = [...MOODS, ...Object.values(DAY_MOODS).flat(), ...EVENING_MOODS].map(({ color }) => color);
+  for (const color of [...colors, ...Object.values(RANK_COLORS), 'green', (await call('coffee')).body.color]) {
+    assert.match(BADGE_COLORS[color] ?? '', /^#[0-9a-f]{6}$/, color);
+  }
+}));
+
+test('terminal answers 404 for an unknown part', async () => {
+  for (const part of ['nope', 'constructor']) {
+    assert.strictEqual((await call('terminal', { query: { part } })).statusCode, 404);
+  }
+});
+
+test('terminal lists described repositories of its own, latest push first', (t) => withFetch(apisUp, async () => {
+  // an hour apart from other tests, so the remembered list is out of date
+  t.mock.method(Date, 'now', () => Date.UTC(2027, 0, 1));
+  const project = async (n) => (await call('terminal', { query: { part: `project${n}` } })).body;
+  const go = async (n) => (await call('terminal', { query: { go: `project${n}` } })).location;
+  assert.match(await project(1), />sppy\/<.*>Synchronized video watching</);
+  assert.strictEqual(await go(1), 'https://github.com/vlukyanets/sppy');
+  const long = await project(2);
+  assert.match(long, />a-repository-with-a…\/</);
+  assert.match(long, />C\+\+ &#38; &#60;templates&#62; in a description[^<]*…</);
+  assert.strictEqual(await go(2), 'https://github.com/vlukyanets/a-repository-with-a-very-long-name');
+  // a slot without a project is a thin strip of background
+  assert.match(await project(3), /height="1"/);
+  assert.strictEqual(await go(3), 'https://github.com/vlukyanets?tab=repositories');
+}));
+
+test('terminal keeps the last project list when GitHub is down', async (t) => {
+  const { forget } = require('../api/_projects');
+  const down = async () => ({ ok: false, status: 403 });
+  const first = async () => (await call('terminal', { query: { part: 'project1' } }));
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(Date, 'now', () => Date.UTC(2028, 0, 1));
+  forget();
+  await withFetch(down, async () => {
+    const res = await first();
+    assert.match(res.body, /project list unavailable/);
+    assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
+    assert.strictEqual((await call('terminal', { query: { go: 'project1' } })).location, 'https://github.com/vlukyanets?tab=repositories');
+  });
+  await withFetch(apisUp, async () => assert.match((await first()).body, />sppy\/</));
+  Date.now.mock.mockImplementation(() => Date.UTC(2028, 0, 2));
+  await withFetch(down, async () => assert.match((await first()).body, />sppy\/</));
+});
+
+test('terminal embeds the Project Euler banner and survives without it', async (t) => {
+  require('../api/_euler').forget();
+  t.mock.method(console, 'error', () => {});
+  const get = () => call('terminal', { query: { part: 'euler' } });
+  const embedded = `href="data:image/png;base64,${PNG.toString('base64')}"`;
+  const page = async () => ({ ok: true, arrayBuffer: async () => Buffer.from('<html>blocked</html>') });
+
+  for (const broken of [async () => ({ ok: false, status: 403 }), page]) {
+    await withFetch(broken, async () => {
+      const res = await get();
+      assert.match(res.body, /progress unavailable/);
+      assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
+    });
+  }
+  await withFetch(apisUp, async () => {
+    const res = await get();
+    assert.ok(res.body.includes(embedded));
+    assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=3600');
+  });
+  // the last banner stays, but is retried soon
+  await withFetch(page, async () => {
+    const res = await get();
+    assert.ok(res.body.includes(embedded));
+    assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
+  });
+});
+
+test('README uses existing terminal parts', () => {
+  const { PARTS } = require('../api/terminal');
+  const readme = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+  for (const [, part] of readme.matchAll(/api\/terminal\?(?:part|go)=(\w+)/g)) assert.ok(part in PARTS, part);
 });
 
 test('README badges and the weekly link check use existing endpoints', () => {

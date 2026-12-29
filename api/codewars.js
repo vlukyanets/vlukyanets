@@ -26,3 +26,6 @@ module.exports = async (req, res) => {
   const color = RANK_COLORS[data.ranks?.overall?.color] ?? 'lightgrey';
   badge(res, 'codewars', `${completed} kata solved (${rank})`, color, undefined, LOGO);
 };
+
+// read by the tests
+module.exports.RANK_COLORS = RANK_COLORS;

@@ -3,9 +3,9 @@ name: Test badges
 on:
   push:
     branches: [master]
-    paths: [api/**, test/**, README.md, .github/workflows/links.yml, .github/workflows/test.yml]
+    paths: [api/**, assets/**, test/**, README.md, .github/workflows/links.yml, .github/workflows/test.yml]
   pull_request:
-    paths: [api/**, test/**, README.md, .github/workflows/links.yml, .github/workflows/test.yml]
+    paths: [api/**, assets/**, test/**, README.md, .github/workflows/links.yml, .github/workflows/test.yml]
 
 permissions:
   contents: read
