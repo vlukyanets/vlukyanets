@@ -387,6 +387,16 @@ test('README uses existing terminal parts', () => {
   for (const [, part] of readme.matchAll(/api\/terminal\?(?:part|go)=(\w+)/g)) assert.ok(part in PARTS, part);
 });
 
+test('README shows every link tile in one row', () => {
+  const { LINKS } = require('../api/terminal');
+  const readme = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+  const tiles = [...readme.matchAll(/width="([\d.]+)%" src="[^"]*part=(\w+)"/g)].filter(([, , part]) => part in LINKS);
+  assert.deepStrictEqual(tiles.map(([, , part]) => part), Object.keys(LINKS));
+  // the tiles must fill the row without wrapping
+  const sum = tiles.reduce((total, [, width]) => total + Number(width), 0);
+  assert.ok(sum <= 100 && sum > 99.9, `tiles take ${sum}%`);
+});
+
 test('README badges and the weekly link check use existing endpoints', () => {
   const root = path.join(__dirname, '..');
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
