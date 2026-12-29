@@ -1,5 +1,8 @@
 {
-  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- api/ vercel.json",
+  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- api/ assets/ vercel.json",
+  "functions": {
+    "api/terminal.js": { "includeFiles": "assets/**" }
+  },
   "redirects": [
     {
       "source": "/",

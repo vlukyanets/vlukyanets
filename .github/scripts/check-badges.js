@@ -15,6 +15,12 @@ const check = async (name) => {
   try {
     const response = await fetch(BASE + name, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) return `responded ${response.status}`;
+    // the README terminal is an image, not a badge
+    if (name.startsWith('terminal')) {
+      const type = response.headers.get('content-type') ?? '';
+      if (!type.startsWith('image/svg+xml')) return `content type is ${type}`;
+      return /project list unavailable|progress unavailable/.exec(await response.text())?.[0] ?? null;
+    }
     body = await response.json();
   } catch (err) {
     return `request failed: ${err.message}`;
@@ -29,7 +35,9 @@ const check = async (name) => {
 (async () => {
   const names = fs.readdirSync(path.join(__dirname, '../../api'))
     .filter((file) => file.endsWith('.js') && !file.startsWith('_'))
-    .map((file) => file.slice(0, -3));
+    .map((file) => file.slice(0, -3))
+    // the terminal parts that depend on other sites
+    .flatMap((name) => (name === 'terminal' ? ['terminal?part=project1', 'terminal?part=euler'] : name));
   const problems = (await Promise.all(names.map(async (name) => [name, await check(name)])))
     .filter(([, problem]) => problem);
 
