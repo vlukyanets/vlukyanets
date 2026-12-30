@@ -1,11 +1,11 @@
 // The README terminal as SVG. Links inside an image don't work on GitHub, so the terminal is cut
 // into parts that README stacks without gaps: ?part=intro, project1 to project5, stack,
-// one tile per profile link, euler and bar.
+// one tile per profile link, euler, codewarsbadge and bar.
 // The project list is live, so README links each project slot to ?go=project1 etc.
 // ?narrow is the phone layout. Dark in both GitHub themes, like a terminal.
 const fs = require('node:fs');
 const path = require('node:path');
-const euler = require('./_euler');
+const banner = require('./_banners');
 const projects = require('./_projects');
 
 const BADGES = {
@@ -17,7 +17,7 @@ const BADGES = {
 };
 
 const CACHE_SECONDS = 300;
-const EULER_CACHE_SECONDS = 3600; // progress changes rarely
+const BANNER_CACHE_SECONDS = 3600; // progress changes rarely
 const SLOTS = 5;
 const MAX_NAME = 20;
 const WIDE = { width: 760, font: 15, margin: 28, value: 360, maxChars: 42 };
@@ -224,18 +224,31 @@ const link = (name, index, { length }) => async (layout) => {
   ].join(''));
 };
 
-const eulerBanner = async (layout) => {
-  const { href, fresh } = await euler();
-  const height = href ? 104 : 62;
-  const body = svg(layout, height, 'Project Euler progress', [
+// a banner the site draws itself, under its own command
+const siteBanner = ({ name, file, label, size: [fullWidth, fullHeight], missing }) => async (layout) => {
+  const { href, fresh } = await banner(name);
+  // scaled down when it is wider than a phone
+  const width = Math.min(fullWidth, layout.width - 2 * layout.margin);
+  const imageHeight = (width * fullHeight) / fullWidth;
+  const height = href ? Math.ceil(38 + imageHeight + 6) : 62;
+  const body = svg(layout, height, label, [
     panel(layout, height),
-    prompt(layout, 24, 'icat euler.png'),
+    prompt(layout, 24, `icat ${file}`),
     href
-      ? `<image x="${layout.margin}" y="38" width="200" height="60" href="${href}"/>`
-      : text(layout.margin, 50, 'dim', 'progress unavailable, see Project Euler'),
+      ? `<image x="${layout.margin}" y="38" width="${width}" height="${imageHeight}" href="${href}"/>`
+      : text(layout.margin, 50, 'dim', missing),
   ].join(''));
-  return { body, cacheSeconds: fresh ? EULER_CACHE_SECONDS : CACHE_SECONDS };
+  return { body, cacheSeconds: fresh ? BANNER_CACHE_SECONDS : CACHE_SECONDS };
 };
+
+const eulerBanner = siteBanner({
+  name: 'euler', file: 'euler.png', label: 'Project Euler progress', size: [200, 60],
+  missing: 'progress unavailable, see Project Euler',
+});
+const codewarsBanner = siteBanner({
+  name: 'codewars', file: 'codewars.svg', label: 'Codewars rank', size: [400, 40],
+  missing: 'rank unavailable, see Codewars',
+});
 
 // one period past the right edge, so the wave can slide by it without a seam
 const wave = (width, y, amplitude, height) => {
@@ -271,6 +284,7 @@ const PARTS = {
   stack,
   ...Object.fromEntries(Object.keys(LINKS).map((name, i, all) => [name, link(name, i, all)])),
   euler: eulerBanner,
+  codewarsbadge: codewarsBanner,
   bar,
 };
 
