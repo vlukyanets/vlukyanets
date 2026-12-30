@@ -246,7 +246,8 @@ const apisUp = async (url) => ({ ok: true, arrayBuffer: async () => PNG, json: a
   ranks: { overall: { name: '1 kyu', color: 'purple' } },
 }) });
 
-test('terminal parts are SVG images with one width per layout', () => withFetch(apisUp, async () => {
+test('terminal parts are SVG images with one width per layout', (t) => withFetch(apisUp, async () => {
+  t.mock.method(console, 'error', () => {});
   for (const query of terminalImages()) {
     const res = await call('terminal', { query });
     assert.strictEqual(res.statusCode, 200);
@@ -354,31 +355,35 @@ test('terminal keeps the last project list when GitHub is down', async (t) => {
   await withFetch(down, async () => assert.match((await first()).body, />sppy\/</));
 });
 
-test('terminal embeds the Project Euler banner and survives without it', async (t) => {
-  require('../api/_euler').forget();
+test('terminal embeds the banners and survives without them', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const get = () => call('terminal', { query: { part: 'euler' } });
-  const embedded = `href="data:image/png;base64,${PNG.toString('base64')}"`;
-  const page = async () => ({ ok: true, arrayBuffer: async () => Buffer.from('<html>blocked</html>') });
-
-  for (const broken of [async () => ({ ok: false, status: 403 }), page]) {
-    await withFetch(broken, async () => {
+  const SVG = Buffer.from('  <svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  const sends = (data) => async () => ({ ok: true, arrayBuffer: async () => data });
+  const page = sends(Buffer.from('<html><svg></svg>blocked</html>'));
+  for (const [part, file, type, image] of [['euler', 'euler.png', 'png', PNG], ['codewarsbadge', 'codewars.svg', 'svg+xml', SVG]]) {
+    require('../api/_banners').forget();
+    const get = () => call('terminal', { query: { part } });
+    const embedded = `href="data:image/${type};base64,${image.toString('base64')}"`;
+    for (const broken of [async () => ({ ok: false, status: 403 }), page]) {
+      await withFetch(broken, async () => {
+        const res = await get();
+        assert.match(res.body, /(progress|rank) unavailable/);
+        assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
+      });
+    }
+    await withFetch(sends(image), async () => {
       const res = await get();
-      assert.match(res.body, /progress unavailable/);
+      assert.ok(res.body.includes(embedded), part);
+      assert.ok(res.body.includes(`icat ${file}<`), part);
+      assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=3600');
+    });
+    // the last banner stays, but is retried soon
+    await withFetch(page, async () => {
+      const res = await get();
+      assert.ok(res.body.includes(embedded), part);
       assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
     });
   }
-  await withFetch(apisUp, async () => {
-    const res = await get();
-    assert.ok(res.body.includes(embedded));
-    assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=3600');
-  });
-  // the last banner stays, but is retried soon
-  await withFetch(page, async () => {
-    const res = await get();
-    assert.ok(res.body.includes(embedded));
-    assert.strictEqual(res.headers['Cache-Control'], 'public, max-age=0, s-maxage=300');
-  });
 });
 
 test('README uses existing terminal parts', () => {

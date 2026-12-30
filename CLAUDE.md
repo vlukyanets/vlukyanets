@@ -10,7 +10,7 @@ deployed at https://vlukyanets.vercel.app.
   color needs a readable shade in `BADGE_COLORS`. Repeat stack changes in the README `alt`.
   Profile links are tiles from `LINKS`, side by side at `width="14.285%"` (100% / 7), with
   icons embedded from `assets/`; the link itself is in README.
-  `api/_euler.js` fetches the Project Euler banner, cached for an hour.
+  `api/_banners.js` fetches the Project Euler and Codewars banners, cached for an hour.
   Projects are live: `api/_projects.js` takes own public repositories with a description,
   latest push first, for the five slots `project1` to `project5`; README links a slot
   to `?go=project1` etc., which redirects to the repository.

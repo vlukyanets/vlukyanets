@@ -19,7 +19,7 @@ const check = async (name) => {
     if (name.startsWith('terminal')) {
       const type = response.headers.get('content-type') ?? '';
       if (!type.startsWith('image/svg+xml')) return `content type is ${type}`;
-      return /project list unavailable|progress unavailable/.exec(await response.text())?.[0] ?? null;
+      return /(project list|progress|rank) unavailable/.exec(await response.text())?.[0] ?? null;
     }
     body = await response.json();
   } catch (err) {
@@ -37,7 +37,7 @@ const check = async (name) => {
     .filter((file) => file.endsWith('.js') && !file.startsWith('_'))
     .map((file) => file.slice(0, -3))
     // the terminal parts that depend on other sites
-    .flatMap((name) => (name === 'terminal' ? ['terminal?part=project1', 'terminal?part=euler'] : name));
+    .flatMap((name) => (name === 'terminal' ? ['terminal?part=project1', 'terminal?part=euler', 'terminal?part=codewarsbadge'] : name));
   const problems = (await Promise.all(names.map(async (name) => [name, await check(name)])))
     .filter(([, problem]) => problem);
 
